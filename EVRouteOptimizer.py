@@ -27,7 +27,7 @@ class EVRouteOptimizer:
         return driving_time + charge_time
 
     def find_best_speed(self, distance):
-        speeds = np.linspace(90, 140, 51)  # On teste par palier de 1 km/h
+        speeds = np.linspace(90, 160, 51)  # On teste par palier de 1 km/h
         times = [self.get_total_time(distance, s) for s in speeds]
 
         best_idx = np.argmin(times)

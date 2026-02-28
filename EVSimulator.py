@@ -9,26 +9,11 @@ class EVSimulatorCLI:
         self.battery = battery
         self.c110_km = c110 / 100
         self.c130_km = c130 / 100
+        # Puissance moyenne (20-70% à 104kW, 70-80% à 50kW)
+        self.avg_p = (p_max * (5/6)) + (p_min * (1/6))
         self.slope = (self.c130_km - self.c110_km) / (130 - 110)
 
-    def _get_conso_km(self, speed):
-        """Retourne la consommation en kWh/km pour une vitesse donnée."""
-        return self.c110 + (speed - 110) * self.slope
-
-    def _get_average_charging_power(self):
-        """
-        Simule une courbe de charge réaliste entre 20% et 80%.
-        - 104 kW de 20% à 70% (soit 50% de la batterie)
-        - 50 kW de 70% à 80% (soit 10% de la batterie)
-        """
-        # Calcul de la puissance moyenne sur la fenêtre de recharge (60% au total)
-        poids_rapide = 50 / 60  # La phase à 104kW représente 5/6 de la recharge
-        poids_lent = 10 / 60    # La phase à 50kW représente 1/6 de la recharge
-
-        puissance_moyenne = (104 * poids_rapide) + (50 * poids_lent)
-        return puissance_moyenne
-
-    def calculate_metrics(self, distance, speed, avg_power):
+    def calculate_metrics(self, distance, speed):
         conso_km = self.c110_km + (speed - 110) * self.slope
         energy_total = distance * conso_km
         t_drive = distance / speed
@@ -39,35 +24,33 @@ class EVSimulatorCLI:
             stops = 0
         else:
             energy_to_charge = energy_total - energy_start
-            t_charge = energy_to_charge / avg_power
+            t_charge = energy_to_charge / self.avg_p
             stops = math.ceil(energy_to_charge / (self.battery * 0.6))
 
         return t_drive, t_charge, conso_km * 100, stops
 
     def show_plot(self, distance):
         dist_range = np.linspace(50, distance + 200, 100)
-        # On utilise maintenant la puissance moyenne calculée
-        avg_power = self._get_average_charging_power()
-
+        plt.figure(figsize=(12, 8))
 
         for v, col in [(110, 'green'), (130, 'red')]:
-            # Correction:
-            # 1. Calculer toutes les métriques pour chaque distance
-            all_metrics = [self.calculate_metrics(d, v, avg_power) for d in dist_range]
-            # 2. Séparer les temps de conduite (t_drives) et les temps de charge (t_charges)
-            t_drives, t_charges, _, _ = zip(*all_metrics)
-            # 3. Calculer le temps total en additionnant les deux listes
-            totals = [drive + charge for drive, charge in zip(t_drives, t_charges)]
+            # Calculer les métriques une seule fois
+            metrics = [self.calculate_metrics(d, v) for d in dist_range]
+            # Séparer le temps total et le temps de charge
+            totals = [m[0] + m[1] for m in metrics]
+            t_charges = [m[1] for m in metrics]
 
-            # Tracer les courbes avec les variables correctes
-            plt.plot(dist_range, totals, label=f"Temps Total ({v} km/h)", color=col, lw=2)
-            plt.plot(dist_range, t_charges, label=f"Temps Charge seul ({v} km/h)", color=col, lw=2, linestyle='--')
+            # Tracer le temps total
+            plt.plot(dist_range, totals, label=f"Temps total à {v} km/h", color=col, lw=2)
+            # Tracer le temps de charge en pointillé
+            plt.plot(dist_range, t_charges, label=f"Temps de charge à {v} km/h", color=col, linestyle='--')
 
-        plt.title(f"Temps de trajet (Batterie {self.battery}kWh | Charge {avg_power:.1f}kW)")
+
+        plt.title(f"Temps de trajet (Batterie {self.battery}kWh | Charge {self.avg_p:.1f}kW)")
         plt.xlabel("Distance (km)")
-        plt.ylabel("Temps Total (h)")
+        plt.ylabel("Temps (h)")
         plt.legend()
-        plt.grid(True, alpha=0.3)
+        plt.grid(True, which='both', linestyle='--', linewidth=0.5)
         print("📊 Génération du graphique...")
         plt.show()
 
